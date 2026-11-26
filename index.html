@@ -83,6 +83,7 @@ const S=[
 {t:'Working together',i:'Last stretch: how we’ll work together.',f:[['What do you expect from us, and what would make this collaboration successful?','a'],['How do you prefer to communicate?','c',['WhatsApp','Email','Phone calls','Video calls','In-person meetings']],['Who has final approval, and how many people are involved?','a'],['Anything else we haven’t covered?','a'],
 'Final confirmation',['','c',['I confirm the information is accurate to the best of my knowledge and can be used for project discovery, research and strategy development.']],['Client name','t'],['Date','d']]}
 ];
+const EP='https://formspree.io/f/xrpqjvpn';
 const N=S.length;let cur=0,V={};
 try{V=JSON.parse(localStorage.getItem('cdq2')||'{}')||{}}catch(e){V={}}
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -106,9 +107,14 @@ function render(){
  if(!fin){S[cur].f.forEach((f,j)=>{h+=typeof f==='string'?`<h2 class="sub">${f}</h2>`:fld(f,cur+'-'+j)});if(s.note)h+=`<div class="note">${s.note}</div>`;
   h+=`<div class="nav"><button class="btn" data-d="-1" ${cur?'':'disabled style="opacity:.4"'}>Back</button><button class="btn go" data-d="1">${cur===N-1?'Review answers':'Next section'}</button></div>`}
  else{h+='<p>Tap a section to edit it. Sections you haven’t answered are fine to leave blank: write “Not sure” and we’ll help.</p><div class="rows">'+S.map((s,i)=>`<button class="row" data-go="${i}"><span><i style="background:${C[i%6]}"></i>${i+1}. ${s.t}</span><span>${Math.round(pct(i)*100)}% answered</span></button>`).join('')+'</div>'+
-  `<h2 class="sub" style="margin-top:36px">Your answers</h2><textarea id="sum" rows="10" readonly style="margin-top:12px">${esc(summary())}</textarea><div class="send"><button class="btn go" id="mail">Send to the agency by email</button><button class="btn" id="share" hidden>Share…</button><button class="btn" id="copy">Copy answers</button><div class="toast" id="toast" role="status"></div></div><div class="nav"><button class="btn" data-d="-1">Back</button></div>`}
- $('main').innerHTML=h+'</div>';window.scrollTo(0,0);const sh=$('share');if(sh&&navigator.share)sh.hidden=false}
+  `<h2 class="sub" style="margin-top:36px">Your answers</h2><textarea id="sum" rows="10" readonly style="margin-top:12px">${esc(summary())}</textarea><div class="send"><button class="btn go" id="submit">Submit questionnaire</button><div class="toast" id="toast" role="status"></div></div><div class="nav"><button class="btn" data-d="-1">Back</button></div>`}
+ $('main').innerHTML=h+'</div>';window.scrollTo(0,0)}
 function summary(){let o='CLIENT DISCOVERY QUESTIONNAIRE\n';S.forEach((s,i)=>{let b='';fields(i).forEach(([f,j])=>{const v=V[i+'-'+j];if(has(v))b+=`- ${f[0]||f[2]&&f[2].join(' / ')||'Answer'}: ${Array.isArray(v)?v.join(', '):f[1]==='sl'?v+'/100 ('+f[2][0]+' to '+f[2][1]+')':v}\n`});if(b)o+=`\n${i+1}. ${s.t}\n${b}`});return o}
+function cname(){return (summary().match(/Company \/ brand name: (.+)/)||summary().match(/Client name: (.+)/)||[])[1]||'New client'}
+function payload(){const p={_subject:'Discovery questionnaire: '+cname()};const em=(summary().match(/[\w.+-]+@[\w-]+\.[\w.-]+/)||[])[0];if(em)p.email=em;
+ S.forEach((s,i)=>{let n=0;fields(i).forEach(([f,j])=>{n++;const v=V[i+'-'+j];if(!has(v))return;
+  const l=f[0]||(f[1]==='sl'?f[2].join(' to '):'Confirmation');
+  p[`${i+1}.${n} ${l}`]=Array.isArray(v)?v.join(', '):f[1]==='sl'?v+'/100 ('+f[2][0]+' to '+f[2][1]+')':v})});return p}
 function save(){try{localStorage.setItem('cdq2',JSON.stringify(V))}catch(e){}}
 document.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;V[k]=e.target.type==='range'?+e.target.value:e.target.value;save();paint()});
 document.addEventListener('click',e=>{
@@ -117,9 +123,15 @@ document.addEventListener('click',e=>{
   g.querySelectorAll('.chip').forEach(c=>{const t=c.textContent.replace(/^✓ /,'');c.setAttribute('aria-pressed',Array.isArray(V[k])?V[k].includes(t):V[k]===t)});save();paint();return}
  const go=e.target.closest('[data-go]');if(go){cur=+go.dataset.go;render();return}
  const d=e.target.closest('[data-d]');if(d){cur=Math.max(0,Math.min(N,cur+ +d.dataset.d));render();return}
- if(e.target.id==='mail'){const t=$('sum').value,m=$('toast');try{navigator.clipboard&&navigator.clipboard.writeText(t)}catch(x){}const nm=(t.match(/Company \/ brand name: (.+)/)||t.match(/Client name: (.+)/)||[])[1]||'New client';const body=t.length>5500?t.slice(0,5500)+'\n\n[Cut short. The full answers are copied on this phone: paste them here]':t;m.textContent='Opening your email app. If nothing opens, tap Copy answers and send them by message.';location.href='mailto:aya_moh@outlook.com?subject='+encodeURIComponent('Discovery questionnaire: '+nm)+'&body='+encodeURIComponent(body);return}
- if(e.target.id==='share'){const m=$('toast');if(navigator.share)navigator.share({title:'Client discovery questionnaire',text:$('sum').value}).catch(()=>{});else m.textContent='Sharing is not supported here. Use Copy answers.';return}
- if(e.target.id==='copy'){const t=$('sum'),m=$('toast');t.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}
-  if(navigator.clipboard)navigator.clipboard.writeText(t.value).then(()=>m.textContent='Copied',()=>{});m.textContent=ok?'Copied':'Selected: press Ctrl/Cmd+C'}});
+ if(e.target.id==='submit'){const b=e.target,m=$('toast'),p=payload();
+  if(Object.keys(p).length<5){m.textContent='Please answer a few questions before submitting.';return}
+  b.disabled=true;b.textContent='Sending…';m.textContent='';
+  const fn='Discovery_Brief_'+cname().replace(/[^\w\-]+/g,'_').slice(0,40)+'.txt';
+  const fd=new FormData();Object.entries(p).forEach(([k,v])=>fd.append(k,v));
+  fd.append('attachment',new Blob(['﻿'+summary().replace(/\n/g,'\r\n')],{type:'text/plain'}),fn);
+  const post=(body,hdr)=>fetch(EP,{method:'POST',headers:Object.assign({'Accept':'application/json'},hdr||{}),body}).then(r=>r.json().then(d=>r.ok?d:Promise.reject(d)));
+  const ok=()=>{b.textContent='Submitted ✓';m.textContent='Thank you! Your answers have been sent to the agency.'};
+  const fail=d=>{b.disabled=false;b.textContent='Submit questionnaire';m.textContent='Couldn’t send'+(d&&d.errors?': '+d.errors.map(x=>x.message).join(', '):'')+'. Please check your connection and try again.'};
+  post(fd).then(ok,()=>post(JSON.stringify(p),{'Content-Type':'application/json'}).then(ok,fail))}});
 render();
 </script></body></html>
